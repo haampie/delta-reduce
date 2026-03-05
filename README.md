@@ -1,6 +1,6 @@
 # delta-reduce
 
-A delta-reduction tool for minimising a file to the smallest version that still satisfies a given test. Similar in spirit to [CReduce](https://github.com/csmith-project/creduce).
+A delta-reduction tool for minimising a file to the smallest version that still satisfies a given test. Similar in spirit to [CReduce](https://github.com/csmith-project/creduce), but simpler: it only deletes lines, not arbitrary sub-expressions or tokens.
 
 ## How it works
 
@@ -11,7 +11,7 @@ Multiple passes alternate an offset of 0 and 1 to avoid missing deletions that s
 ## Installation
 
 ```sh
-pip install .
+pip install delta-reduce
 ```
 
 ## Usage
@@ -25,6 +25,7 @@ delta-reduce --test <script> --input <file> [-n <threads>]
 | `--test SCRIPT` | Script that exits 0 if the candidate file is acceptable, non-zero otherwise. |
 | `--input FILE` | File to reduce. Overwritten in place as progress is made. |
 | `-n N` | Number of parallel threads (default: 4). |
+| `-v`, `--verbose` | Print each tested deletion with its line range, chunk size, duration, and result. |
 
 The original file is backed up to `<file>.orig` on the first run. Subsequent runs will not overwrite it.
 
@@ -41,6 +42,6 @@ gcc -c input.c 2>&1 | grep -q 'use of undeclared identifier'
 ## Development
 
 ```sh
-uv venv && uv pip install -e ".[dev]"
+uv venv && uv pip install -e .
 pytest
 ```
