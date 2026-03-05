@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import threading
+import time
 from typing import Callable
 
 
@@ -16,6 +17,7 @@ class _State:
         lines: list[str],
         offset: int,
         on_progress: Callable[[list[str]], None] | None = None,
+        verbose: bool = False,
     ) -> None:
         self.lines = list(lines)
         n = len(lines)
@@ -28,6 +30,7 @@ class _State:
         self.lock = threading.Lock()
         self.made_progress: bool = False
         self.on_progress = on_progress
+        self.verbose = verbose
 
 
 def _do_advance(state: _State) -> None:
@@ -102,7 +105,7 @@ def _try_commit(state: _State, candidate: list[str], local_counter: int) -> bool
 # Worker thread
 # ---------------------------------------------------------------------------
 
-def _worker(state: _State, test_fn: Callable[[list[str]], bool]) -> None:
+def _worker(state: _State, test_fn: Callable[[list[str]], bool], thread_id: int = 0) -> None:
     local_counter = -1
 
     while True:
@@ -114,13 +117,19 @@ def _worker(state: _State, test_fn: Callable[[list[str]], bool]) -> None:
 
         candidate = snapshot[:start] + snapshot[end:]
 
-        if test_fn(candidate):
+        t0 = time.monotonic()
+        passed = test_fn(candidate)
+        elapsed = time.monotonic() - t0
+
+        if state.verbose:
+            status = "ok" if passed else "fail"
+            print(f"thread {thread_id}: tested deletion of lines {start + 1}-{end} (chunk {end - start}) [{elapsed:.1f}s] {status}", flush=True)
+
+        if passed:
             with state.lock:
                 if not _try_commit(state, candidate, local_counter):
                     # Stale; sync counter so next _pick_chunk will re-sync lines
                     local_counter = state.update_counter
-
-
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
@@ -131,20 +140,21 @@ def reduce_file(
     offset: int = 0,
     n_threads: int = 1,
     on_progress: Callable[[list[str]], None] | None = None,
+    verbose: bool = False,
 ) -> tuple[list[str], bool]:
     """One pass of delta reduction over *lines*.
 
     Scans bottom-to-top in chunks of *chunk_size*, deleting any chunk whose
     removal still satisfies *test_fn*.  Returns (reduced_lines, made_progress).
     """
-    state = _State(lines, offset, on_progress=on_progress)
+    state = _State(lines, offset, on_progress=on_progress, verbose=verbose)
 
     if n_threads == 1:
-        _worker(state, test_fn)
+        _worker(state, test_fn, thread_id=0)
     else:
         threads = [
-            threading.Thread(target=_worker, args=(state, test_fn), daemon=True)
-            for _ in range(n_threads)
+            threading.Thread(target=_worker, args=(state, test_fn, i), daemon=True)
+            for i in range(n_threads)
         ]
         for t in threads:
             t.start()
@@ -159,12 +169,14 @@ def run_to_fixpoint(
     test_fn: Callable[[list[str]], bool],
     n_threads: int = 1,
     on_progress: Callable[[list[str]], None] | None = None,
+    verbose: bool = False,
 ) -> list[str]:
     """Repeat reduce_file until no further progress, alternating offset 0/1."""
     offset = 0
     while True:
         lines, progress = reduce_file(
-            lines, test_fn, offset=offset, n_threads=n_threads, on_progress=on_progress
+            lines, test_fn, offset=offset, n_threads=n_threads,
+            on_progress=on_progress, verbose=verbose,
         )
         if not progress:
             break

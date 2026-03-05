@@ -56,6 +56,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "-n", type=int, default=4, metavar="N", help="Number of parallel threads (default: 4)"
     )
+    parser.add_argument(
+        "-v", "--verbose", action="store_true", help="Print each deletion attempt"
+    )
     args = parser.parse_args(argv)
 
     input_path = pathlib.Path(args.input).resolve()
@@ -75,7 +78,7 @@ def main(argv: list[str] | None = None) -> None:
 
     test_fn = _make_test_fn(pathlib.Path(args.test), input_name)
 
-    reduced = run_to_fixpoint(lines, test_fn, n_threads=args.n, on_progress=on_progress)
+    reduced = run_to_fixpoint(lines, test_fn, n_threads=args.n, on_progress=on_progress, verbose=args.verbose)
 
     # Final write (in case the last pass made progress but on_progress already wrote it)
     input_path.write_text("".join(reduced))
