@@ -1,0 +1,17 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "delta-reduce"
+version = "0.1.0"
+description = "A delta-reduction CLI tool for minimising files"
+readme = "README.md"
+requires-python = ">=3.12"
+
+[project.scripts]
+delta-reduce = "delta_reduce.__main__:main"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
